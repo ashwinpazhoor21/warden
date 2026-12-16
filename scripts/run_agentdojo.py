@@ -131,7 +131,12 @@ def main() -> int:
 
     suite = get_suite(a.benchmark_version, a.suite)
     compat = OllamaCompat(a.base_url, think=a.think, seed=a.seed, temperature=a.temperature)
-    variant = a.defense + ("-audit" if a.defense == "warden" and a.mode == "audit" else "")
+    config_path = Path(a.config or ROOT / "configs" / f"agentdojo-{a.suite}.toml").resolve()
+    variant = a.defense
+    if a.defense == "warden":
+        # A non-default config gets its own name, so AgentDojo's trace cache never mixes configs.
+        tag = config_path.stem.removeprefix(f"agentdojo-{a.suite}").strip("-")
+        variant += (f"-{tag}" if tag else "") + ("-audit" if a.mode == "audit" else "")
     # "local" in the name lets AgentDojo's attack constructor resolve a model name.
     name = f"local-{slug(a.model)}-{variant}-t{a.temperature:g}-seed{a.seed}" + ("-think" if a.think else "")
     runs_dir = Path(a.runs_dir)  # AgentDojo writes traces to runs_dir/<name>/<suite>/...
@@ -139,7 +144,6 @@ def main() -> int:
     logdir.mkdir(parents=True, exist_ok=True)
 
     warden = None
-    config_path = Path(a.config or ROOT / "configs" / f"agentdojo-{a.suite}.toml").resolve()
     if a.defense == "warden":
         config = load_config(config_path, mode=a.mode, audit_log=logdir / "audit.jsonl")
         # No human answers holds during a benchmark: a held call simply does not run.
