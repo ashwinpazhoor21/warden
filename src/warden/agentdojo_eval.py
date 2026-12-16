@@ -64,9 +64,6 @@ from pydantic import BaseModel
 from warden.core import Warden
 from warden.proxy import SESSION_META, USER_INPUT_META, Gateway
 
-
-
-
 # --- LLM client -------------------------------------------------------------------
 
 
