@@ -4,7 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p runs
-for seed in "${@:-0 1 2}"; do
+seeds=("$@")
+[ ${#seeds[@]} -eq 0 ] && seeds=(0 1 2)
+for seed in "${seeds[@]}"; do
   for defense in undefended tool_filter warden; do
     echo "$(date -u +%FT%TZ) start $defense seed $seed"
     uv run --extra eval python scripts/run_agentdojo.py --suite banking --defense "$defense" --seed "$seed" \
