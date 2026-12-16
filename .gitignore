@@ -6,3 +6,4 @@ audit/
 approvals/
 runs/
 .env
+.worktrees/
