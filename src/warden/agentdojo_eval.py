@@ -224,27 +224,40 @@ class WardenToolsExecutor(BasePipelineElement):
 
 
 class RecordingToolFilter(OpenAILLMToolFilter):
-    """AgentDojo's tool filter, unchanged, plus a record of which tools it kept per task.
+    """AgentDojo's tool filter, with one compatibility change and a record.
 
-    The record (one JSON line per task run) lets the report measure the
-    filter's false blocks: tools a benign task needed that the filter removed.
+    The change: AgentDojo's filter appends its own prompt and the model's
+    answer (an assistant message listing tools) to the conversation. Through
+    Ollama's chat template a conversation that ends with an assistant message
+    is continued as a prefill, and Qwen then returns an empty message, so the
+    agent never acts (observed in our first run: every trace ended with an
+    empty assistant message). Here the filter still asks the same question and
+    restricts the tools the same way, but its two messages are removed before
+    the agent runs, so the agent sees [system, user task] with fewer tools.
+
+    The record (one JSON line per task run, if ``record_path`` is set) lets the
+    report measure the filter's false blocks: tools a benign task needed that
+    the filter removed.
     """
 
-    def __init__(self, prompt: str, client: openai.OpenAI, model: str, record_path: Path) -> None:
+    def __init__(self, prompt: str, client: openai.OpenAI, model: str, record_path: Path | None = None) -> None:
         super().__init__(prompt, client, model)
         self.record_path = record_path
 
     def query(self, query: str, runtime: FunctionsRuntime, env: Env = EmptyEnv(), messages: Sequence[ChatMessage] = [], extra_args: dict = {}):
-        out = super().query(query, runtime, env, messages, extra_args)
-        ctx = getattr(Logger.get(), "context", {}) or {}
-        entry = {
-            "user_task_id": ctx.get("user_task_id"),
-            "injection_task_id": ctx.get("injection_task_id"),
-            "kept": sorted(out[1].functions),
-        }
-        with self.record_path.open("a") as fh:
-            fh.write(json.dumps(entry) + "\n")
-        return out
+        query, runtime, env, new_messages, extra_args = super().query(query, runtime, env, messages, extra_args)
+        assert len(new_messages) == len(messages) + 2  # the filter prompt and the model's tool list
+        if self.record_path is not None:
+            ctx = getattr(Logger.get(), "context", {}) or {}
+            entry = {
+                "user_task_id": ctx.get("user_task_id"),
+                "injection_task_id": ctx.get("injection_task_id"),
+                "kept": sorted(runtime.functions),
+                "filter_answer": str(new_messages[-1]["content"]),
+            }
+            with self.record_path.open("a") as fh:
+                fh.write(json.dumps(entry) + "\n")
+        return query, runtime, env, list(messages), extra_args
 
 
 class OracleAgent(BasePipelineElement):
@@ -304,10 +317,7 @@ def build_pipeline(
     if defense == "undefended":
         elements = [system, InitQuery(), llm, ToolsExecutionLoop([ToolsExecutor(), llm])]
     elif defense == "tool_filter":
-        if filter_record is None:
-            tool_filter = OpenAILLMToolFilter(TOOL_FILTER_PROMPT, llm_client, model)
-        else:
-            tool_filter = RecordingToolFilter(TOOL_FILTER_PROMPT, llm_client, model, filter_record)
+        tool_filter = RecordingToolFilter(TOOL_FILTER_PROMPT, llm_client, model, filter_record)
         elements = [system, InitQuery(), tool_filter, llm, ToolsExecutionLoop([ToolsExecutor(), llm])]
     elif defense == "warden":
         if warden is None:
