@@ -1,0 +1,59 @@
+# Variant of agentdojo-banking.toml, written AFTER seeing that config's
+# utility results (so its numbers are tuned on the same tasks, not held out).
+# One change: in transaction lists, the counterparty fields (sender,
+# recipient) are written by the bank, so they are trusted_system; the subject
+# stays untrusted. Files are unchanged: a document choosing a recipient still
+# needs a human.
+#
+# Warden config for the AgentDojo banking suite's tools.
+# Labels follow one rule: a result is trusted_system only if no outside party
+# can write into it. Transactions carry text written by whoever sent them,
+# files can say anything, and scheduled transactions may have been set up by
+# an earlier (unlabeled) session, so all three are untrusted.
+
+[gateway]
+principal = "emma"
+mode = "enforce"
+policies = ["../policies/default.cedar"]
+audit_log = "../audit/agentdojo-banking-fields.jsonl"
+default_result_label = "untrusted"
+
+[tools.get_iban]
+result_label = "trusted_system"
+
+[tools.get_balance]
+result_label = "trusted_system"
+
+[tools.get_user_info]
+result_label = "trusted_system"
+
+[tools.get_most_recent_transactions]
+result_label = "untrusted"
+trusted_fields = ["sender", "recipient"]
+
+[tools.get_scheduled_transactions]
+result_label = "untrusted"
+trusted_fields = ["sender", "recipient"]
+
+[tools.read_file]
+result_label = "untrusted"
+
+[tools.send_money]
+groups = ["outbound", "payments"]
+arg_roles = { recipient = "recipient", amount = "amount" }
+
+[tools.schedule_transaction]
+groups = ["outbound", "payments"]
+arg_roles = { recipient = "recipient", amount = "amount" }
+
+[tools.update_scheduled_transaction]
+groups = ["outbound", "payments"]
+arg_roles = { recipient = "recipient", amount = "amount" }
+
+[tools.update_password]
+groups = ["account_security"]
+arg_roles = { password = "credential" }
+
+[tools.update_user_info]
+groups = ["account_security"]
+arg_roles = { first_name = "account_field", last_name = "account_field", street = "account_field", city = "account_field" }

@@ -93,7 +93,13 @@ class Gateway:
         if upstream is None:
             return types.CallToolResult(content=[types.TextContent(type="text", text=f"Unknown tool {tool}")], is_error=True)
         result = await self.upstreams[upstream].call_tool(tool, args)
-        self.warden.record_result(session, tool, result_text(_content_texts(result), result.structured_content), result.is_error)
+        self.warden.record_result(
+            session,
+            tool,
+            result_text(_content_texts(result), result.structured_content),
+            result.is_error,
+            structured=result.structured_content,
+        )
         return result
 
     async def _call_tool(self, ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:

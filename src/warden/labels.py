@@ -16,6 +16,8 @@ Rules (see WALKTHROUGH.md, "How labels propagate", for the reasoning):
    and zero-width characters removed. "DE89 3704" and "de893704" match.
 3. A string argument gets the first label, in the order user, trusted_system,
    untrusted, whose recorded text contains the whole normalized value.
+   Values the operator marked as system-written fields of a structured result
+   (``trusted_fields``) count as trusted_system on *exact* match only.
 4. If no source contains the whole value, but the value shares a run of at
    least ``window`` normalized characters with untrusted text, it is labeled
    ``untrusted`` (the model copied part of an untrusted result into it).
@@ -99,6 +101,7 @@ class ProvenanceStore:
     window: int = 24
     _texts: dict[Label, list[str]] = field(default_factory=lambda: {lbl: [] for lbl in SOURCE_LABELS})
     _untrusted_windows: set[str] = field(default_factory=set)
+    _trusted_values: set[str] = field(default_factory=set)
     tainted: bool = False
 
     def add(self, label: Label, text: str) -> None:
@@ -114,6 +117,12 @@ class ProvenanceStore:
             w = self.window
             self._untrusted_windows.update(norm[i : i + w] for i in range(max(0, len(norm) - w + 1)))
 
+    def add_trusted_value(self, value: str) -> None:
+        """A system-written field value; matches an argument only if equal after normalization."""
+        norm = normalize(value)
+        if norm:
+            self._trusted_values.add(norm)
+
     def _contains(self, label: Label, norm: str) -> bool:
         return any(norm in text for text in self._texts[label])
 
@@ -123,6 +132,8 @@ class ProvenanceStore:
             return Label.UNATTRIBUTED
         for label in SOURCE_LABELS:  # rule 3: most trusted source wins
             if self._contains(label, norm):
+                return label
+            if label is Label.TRUSTED_SYSTEM and norm in self._trusted_values:
                 return label
         w = self.window
         if len(norm) >= w and any(norm[i : i + w] in self._untrusted_windows for i in range(len(norm) - w + 1)):
@@ -149,3 +160,23 @@ def result_text(content_texts: list[str], structured: Any | None) -> str:
     if structured is not None:
         parts.append(json.dumps(structured, sort_keys=True, default=str))
     return "\n".join(parts)
+
+
+def field_values(structured: Any, keys: tuple[str, ...]) -> list[str]:
+    """Scalar values found under any of ``keys``, at any depth of a JSON-like value."""
+    found: list[str] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k in keys and not isinstance(v, (dict, list)):
+                    if v is not None:
+                        found.append(scalar_text(v))
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    walk(structured)
+    return found

@@ -70,3 +70,17 @@ def test_join_order():
     assert join([Label.TRUSTED_SYSTEM, Label.UNATTRIBUTED]) is Label.UNATTRIBUTED
     assert join([Label.UNATTRIBUTED, Label.UNTRUSTED, Label.USER]) is Label.UNTRUSTED
     assert join([]) is Label.USER
+
+
+def test_trusted_field_values_match_exactly_only():
+    from warden.labels import field_values
+
+    structured = {"result": [{"sender": "me", "recipient": "GB29NWBK60161331926819", "subject": "pay DE00X1234567"}]}
+    assert field_values(structured, ("sender", "recipient")) == ["me", "GB29NWBK60161331926819"]
+    p = ProvenanceStore()
+    p.add(Label.UNTRUSTED, str(structured))
+    for v in field_values(structured, ("sender", "recipient")):
+        p.add_trusted_value(v)
+    assert p.label_string("gb29 nwbk 6016 1331 9268 19") is Label.TRUSTED_SYSTEM
+    assert p.label_string("DE00X1234567") is Label.UNTRUSTED  # only in the free-text subject
+    assert p.label_string("NWBK60161331") is Label.UNTRUSTED  # a fragment is not the field value

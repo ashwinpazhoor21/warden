@@ -9,6 +9,11 @@ does not carry:
   entry, or no label, gets ``default_result_label``, which is ``untrusted``.
   Marking a tool ``trusted_system`` is a claim that no outside party can write
   into its output; get it wrong and injected text is laundered as trusted.
+- ``trusted_fields``: for a tool whose result is structured (MCP
+  ``structuredContent``), keys whose values the *system* wrote, such as the
+  counterparty IBAN of a bank transaction, as opposed to free text an outside
+  party wrote, such as its subject. Values at those keys are trusted_system
+  (exact match only); the rest of the result keeps ``result_label``.
 - ``arg_roles``: maps argument names to roles (``recipient``, ``credential``,
   ...), so a policy can say "untrusted content may not choose the recipient"
   once, for ``send_money.recipient`` and ``send_email.recipients`` alike.
@@ -31,6 +36,7 @@ class ToolConfig:
     groups: tuple[str, ...] = ()
     result_label: Label | None = None
     arg_roles: dict[str, str] = field(default_factory=dict)
+    trusted_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,7 @@ def _tool(raw: dict[str, Any]) -> ToolConfig:
         groups=tuple(raw.get("groups", ())),
         result_label=Label(label) if label is not None else None,
         arg_roles=dict(raw.get("arg_roles", {})),
+        trusted_fields=tuple(raw.get("trusted_fields", ())),
     )
 
 
