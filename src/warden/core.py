@@ -16,7 +16,7 @@ from typing import Any
 from warden.approvals import ApprovalStore, call_id
 from warden.audit import AuditLog
 from warden.config import WardenConfig
-from warden.labels import Label, ProvenanceStore
+from warden.labels import Label, ProvenanceStore, field_values
 from warden.policy import Effect, PolicyEngine
 
 
@@ -93,12 +93,23 @@ class Warden:
             {"event": "user_input", "session": session_id, "bytes": len(text.encode()), "sha256": _digest(text)}
         )
 
-    def record_result(self, session_id: str, tool: str, text: str, is_error: bool = False) -> Label:
-        """Label a tool result by its tool's configured origin and remember it."""
+    def record_result(
+        self, session_id: str, tool: str, text: str, is_error: bool = False, structured: Any | None = None
+    ) -> Label:
+        """Label a tool result by its tool's configured origin and remember it.
+
+        ``text`` is everything the result puts in the model's context. If the
+        tool has ``trusted_fields`` and the result is structured, the values at
+        those keys are additionally recorded as system-written.
+        """
         label = self.config.result_label(tool)
+        tool_cfg = self.config.tools.get(tool)
+        trusted = field_values(structured, tool_cfg.trusted_fields) if tool_cfg and structured is not None else []
         s = self.session(session_id)
         with s.lock:
             s.provenance.add(label, text)
+            for value in trusted:
+                s.provenance.add_trusted_value(value)
         self.audit.append(
             {
                 "event": "result",
@@ -106,6 +117,7 @@ class Warden:
                 "tool": tool,
                 "label": str(label),
                 "is_error": is_error,
+                "trusted_field_values": len(trusted),
                 "bytes": len(text.encode()),
                 "sha256": _digest(text),
             }

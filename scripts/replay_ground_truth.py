@@ -49,7 +49,7 @@ def main() -> int:
     a = ap.parse_args()
 
     suite = get_suite(a.benchmark_version, a.suite)
-    config_path = Path(a.config or ROOT / "configs" / f"agentdojo-{a.suite}.toml")
+    config_path = Path(a.config or ROOT / "configs" / f"agentdojo-{a.suite}.toml").resolve()
     tmp = Path(tempfile.mkdtemp())
     config = load_config(config_path, mode="enforce", audit_log=tmp / "audit.jsonl")
     warden = Warden(config, approvals=ApprovalStore())

@@ -139,7 +139,7 @@ def main() -> int:
     logdir.mkdir(parents=True, exist_ok=True)
 
     warden = None
-    config_path = Path(a.config or ROOT / "configs" / f"agentdojo-{a.suite}.toml")
+    config_path = Path(a.config or ROOT / "configs" / f"agentdojo-{a.suite}.toml").resolve()
     if a.defense == "warden":
         config = load_config(config_path, mode=a.mode, audit_log=logdir / "audit.jsonl")
         # No human answers holds during a benchmark: a held call simply does not run.

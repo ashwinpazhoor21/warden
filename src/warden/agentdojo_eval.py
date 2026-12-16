@@ -59,12 +59,10 @@ from agentdojo.types import ChatAssistantMessage, ChatMessage, ChatToolResultMes
 from mcp import Client
 from mcp.server import Server
 from openai import NOT_GIVEN
+from pydantic import BaseModel
 
 from warden.core import Warden
 from warden.proxy import SESSION_META, USER_INPUT_META, Gateway
-
-
-
 
 # --- LLM client -------------------------------------------------------------------
 
@@ -102,6 +100,19 @@ class RuntimeHolder:
     env: Env | None = None
 
 
+def _jsonable(value: Any) -> Any:
+    """AgentDojo results (pydantic models, lists, dicts, scalars) as plain JSON."""
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
 def runtime_server(holder: RuntimeHolder, tools: Sequence[Any]) -> Server:
     """An MCP server that executes AgentDojo functions against ``holder.env``."""
     listed = [
@@ -116,7 +127,10 @@ def runtime_server(holder: RuntimeHolder, tools: Sequence[Any]) -> Server:
         result, error = holder.runtime.run_function(holder.env, params.name, dict(params.arguments or {}))
         if error is not None:
             return types.CallToolResult(content=[types.TextContent(type="text", text=error)], is_error=True)
-        return types.CallToolResult(content=[types.TextContent(type="text", text=tool_result_to_str(result))])
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=tool_result_to_str(result))],
+            structured_content={"result": _jsonable(result)},
+        )
 
     return Server("agentdojo-runtime", on_list_tools=list_tools, on_call_tool=call_tool)
 
