@@ -1,8 +1,8 @@
 {
   "command": "uv run --extra eval python scripts/replay_ground_truth.py --suite banking",
-  "date_utc": "2026-12-16T20:22:44Z",
+  "date_utc": "2026-12-16T22:03:20Z",
   "git": {
-    "commit": "d1d5084476a958ff8371a0ce28161fab0350d3d1",
+    "commit": "8c2ce7357b7c41d2e742d3b4626d0c29f9e06e77",
     "dirty": false
   },
   "machine": {
