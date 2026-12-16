@@ -5,13 +5,17 @@ description = "MCP gateway with Cedar policies and origin labels against prompt 
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "agentdojo>=0.1.35",
     "cedarpy>=4.12.2",
     "mcp>=2.3.0",
 ]
 
 [project.scripts]
 warden = "warden.cli:main"
+
+[project.optional-dependencies]
+eval = [
+    "agentdojo>=0.1.35",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14.0"]
@@ -22,3 +26,9 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

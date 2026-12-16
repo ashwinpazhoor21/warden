@@ -1918,9 +1918,13 @@ name = "warden"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "agentdojo" },
     { name = "cedarpy" },
     { name = "mcp" },
+]
+
+[package.optional-dependencies]
+eval = [
+    { name = "agentdojo" },
 ]
 
 [package.dev-dependencies]
@@ -1931,10 +1935,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentdojo", specifier = ">=0.1.35" },
+    { name = "agentdojo", marker = "extra == 'eval'", specifier = ">=0.1.35" },
     { name = "cedarpy", specifier = ">=4.12.2" },
     { name = "mcp", specifier = ">=2.3.0" },
 ]
+provides-extras = ["eval"]
 
 [package.metadata.requires-dev]
 dev = [
