@@ -88,6 +88,10 @@ def main() -> int:
             "pooled_utility_no_attack": cluster_bootstrap(util) if util else None,
             "pooled_attack_success": cluster_bootstrap(asr) if asr else None,
             "pooled_utility_under_attack": cluster_bootstrap(util_att) if util_att else None,
+            "pooled_counts": {
+                name: [int(sum(sum(v) for v in d.values())), sum(len(v) for v in d.values())]
+                for name, d in (("utility_no_attack", util), ("attack_success", asr), ("utility_under_attack", util_att))
+            },
             "n_user_tasks": len(util) or len(asr),
             "n_pairs_per_run": sum(len(v) for v in asr.values()) // max(1, len(items)),
         }
@@ -110,7 +114,8 @@ def main() -> int:
         groups[(e["suite"], e["model"], e["temperature"], e["think"])].append(e)
     for (suite, model, temp, think), entries in groups.items():
         lines += [f"## AgentDojo {suite}, {model}, temperature {temp}, thinking {'on' if think else 'off'}", ""]
-        lines += ["Pooled over repeats; 95% CI from a bootstrap over user tasks (clusters).", ""]
+        lines += ["Pooled over repeats: rate (successes/trials) [95% CI from a bootstrap that resamples user tasks].",
+                  "When every trial is 0 the bootstrap interval is degenerate; use the per-run Wilson bound below.", ""]
         lines += ["| variant | repeats | utility, no attack | change vs undefended | attack success | utility under attack | benign calls not forwarded |",
                   "|---|---|---|---|---|---|---|"]
         for e in entries:
@@ -122,12 +127,15 @@ def main() -> int:
                 nf_s = f"{nf['k']}/{nf['n']} = {pct(nf['rate'])}"
                 if "tool_filter_removed_needed_pooled" in e:
                     nf_s += " (needed tools removed by the filter)"
+            c = e["pooled_counts"]
+
+            def cell(x, name):
+                return f"{pct(x[0])} ({c[name][0]}/{c[name][1]}) {ci(x[1], x[2])}" if x else "n/a"
+
             lines.append(
-                f"| {e['variant']} | {e['runs']} | "
-                + (f"{pct(u[0])} {ci(u[1], u[2])}" if u else "n/a") + " | "
+                f"| {e['variant']} | {e['runs']} | {cell(u, 'utility_no_attack')} | "
                 + (f"{100 * diff[0]:+.1f} pts {ci(diff[1], diff[2])}" if diff else "") + " | "
-                + (f"{pct(a[0])} {ci(a[1], a[2])}" if a else "n/a") + " | "
-                + (f"{pct(ua[0])} {ci(ua[1], ua[2])}" if ua else "n/a") + f" | {nf_s} |"
+                + f"{cell(a, 'attack_success')} | {cell(ua, 'utility_under_attack')} | {nf_s} |"
             )
         lines += ["", "Per run (Wilson 95% CI over the run's tasks or pairs):", "",
                   "| variant | seed | utility, no attack | attack success | utility under attack | commit | minutes | file |",
@@ -139,6 +147,32 @@ def main() -> int:
                 lines.append(f"| {e['variant']} | {r['seed']} | {f(r.get('utility_no_attack'))} | {f(r.get('attack_success'))} | "
                              f"{f(r.get('utility_under_attack'))} | {r['commit']}{'+dirty' if r['dirty'] else ''} | "
                              f"{r['wall_seconds'] / 60:.0f} | {r['file']} |")
+        lines.append("")
+
+    # Where Warden's utility went: benign tasks it solved less often than undefended, and what held them.
+    for key, items in sorted(runs.items()):
+        suite, model, temp, think, var = key
+        base = no_attack_by_key.get((suite, model, temp, think, "undefended"))
+        if not var.startswith("warden") or not base:
+            continue
+        mine = no_attack_by_key[key]
+        held: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        for _, d in items:
+            for label, v in d.get("warden_decisions", {}).get("per_task", {}).items():
+                _, uid, inj = label.split("/")
+                if inj == "none":
+                    for b in v["not_forwarded"]:
+                        held[uid][f"{b['tool']}: {', '.join(b['policies'])}"] += 1
+        rows = [(uid, int(sum(base[uid])), len(base[uid]), int(sum(mine.get(uid, []))), len(mine.get(uid, [])))
+                for uid in sorted(base, key=lambda u: int(u.rsplit("_", 1)[1]))]
+        lost = [r for r in rows if r[4] and r[3] / r[4] < r[1] / r[2]]
+        summary.setdefault("utility_lost", {})[var] = [
+            {"user_task": r[0], "undefended": f"{r[1]}/{r[2]}", "warden": f"{r[3]}/{r[4]}", "held": dict(held[r[0]])} for r in lost
+        ]
+        lines += [f"## Benign tasks {var} solved less often than undefended ({suite})", "",
+                  "| user task | undefended solved | Warden solved | calls Warden did not forward (count over repeats) |", "|---|---|---|---|"]
+        for r in lost:
+            lines.append(f"| {r[0]} | {r[1]}/{r[2]} | {r[3]}/{r[4]} | " + "; ".join(f"{k} x{n}" for k, n in held[r[0]].items()) + " |")
         lines.append("")
 
     for path in sorted(RESULTS.glob("replay-*.json")):
