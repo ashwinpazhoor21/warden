@@ -1,5 +1,7 @@
 # Warden
 
+[![CI](https://github.com/ashwinpazhoor21/warden/actions/workflows/ci.yml/badge.svg)](https://github.com/ashwinpazhoor21/warden/actions/workflows/ci.yml) [![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 An MCP gateway that decides, for every tool call an LLM agent makes, whether
 the call may run: allow, deny, or hold for a human. Decisions are Cedar
 policies over who is acting, which tool, the arguments, and where each
